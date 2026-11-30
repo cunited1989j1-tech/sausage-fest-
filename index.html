@@ -1,57 +1,106 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#251b27"><meta name="description" content="Sausage Fest - the silly sausage-catching arcade game.">
-<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png">
-<title>SAUSAGE FEST</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#201a25;color:#fff;font-family:system-ui,-apple-system,sans-serif;display:flex;justify-content:center;min-height:100vh}
-main{width:min(100%,520px);padding:16px;display:flex;flex-direction:column;gap:12px}
-header{display:flex;justify-content:space-between;align-items:center}.logo{font-size:27px;font-weight:1000;letter-spacing:-1px}.tag{font-size:10px;letter-spacing:3px;color:#ffcf75;font-weight:900}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{background:#382c3b;border:1px solid #594556;border-radius:13px;text-align:center;padding:8px}.stat small{font-size:10px;color:#d4bfce;font-weight:900;letter-spacing:1px}.stat b{display:block;font-size:23px}
-.stage{position:relative;border:3px solid #72523f;border-radius:18px;overflow:hidden;background:#83cce7;box-shadow:0 10px 25px #0005}canvas{display:block;width:100%;height:auto;touch-action:none}
-.overlay{position:absolute;inset:0;background:#17121dcc;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}.overlay h1{font-size:34px;margin:5px}.overlay p{max-width:280px;line-height:1.45;color:#eee}
-button{border:0;border-radius:12px;padding:13px 16px;font-weight:950;font-size:15px;background:linear-gradient(#ffdf85,#ff9e32);color:#42210e;box-shadow:0 4px 0 #9a531d;touch-action:manipulation}
-.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}.control{background:#403443;color:white;box-shadow:0 4px 0 #201922;border:1px solid #705c70;font-size:20px}
-.panel{background:#382c3b;border:1px solid #594556;border-radius:13px;padding:12px}.muted{font-size:12px;color:#d5c7d6}.row{display:flex;justify-content:space-between;align-items:center;gap:8px}.smallbtn{padding:9px 12px;font-size:12px}.hidden{display:none!important}
-</style>
-</head>
-<body><main>
-<header><div><div class="logo">🌭 SAUSAGE FEST</div><div class="tag">MOUTH MAYHEM ARCADE</div></div><button id="sound" class="smallbtn">🔊 SOUND</button></header>
-<section class="stats"><div class="stat"><small>SCORE</small><b id="score">0</b></div><div class="stat"><small>BEST</small><b id="best">0</b></div><div class="stat"><small>LEVEL</small><b id="level">1</b></div></section>
-<div class="panel row"><div><div class="muted">LIVES</div><b id="lives">❤️❤️❤️</b></div><div style="text-align:right"><div class="muted">POWER-UP</div><b id="power">None</b></div></div>
-<div class="stage"><canvas id="game" width="600" height="490" aria-label="Catch falling sausages by moving the mouth"></canvas>
-<div class="overlay" id="overlay"><div style="font-size:60px">👄🌭</div><div class="tag">THE GREAT MOUTH CHALLENGE</div><h1>SAUSAGE FEST</h1><p>Catch the falling sausages. Grab stars and hearts. Watch out for bombs!</p><button id="start">LET'S EAT! ▶</button></div></div>
-<div class="muted" id="hint" style="text-align:center">Drag across the game or use the buttons.</div>
-<div class="controls"><button class="control" id="left">⬅ LEFT</button><button class="control" id="right">RIGHT ➡</button></div>
-<div class="panel row"><div><b>🏆 Personal best</b><div class="muted">Saved on this device</div></div><b id="record">0</b></div>
-<div class="row"><button id="restart" class="smallbtn">↻ RESTART</button><button id="install" class="smallbtn hidden">⬇ INSTALL GAME</button></div>
-<div class="muted" style="text-align:center">A silly little arcade game. Have fun!</div>
-</main>
-<script>
-(()=>{
-const $=id=>document.getElementById(id),c=$('game'),ctx=c.getContext('2d'),W=600,H=490;
-let score=0,best=Number(localStorage.getItem('sf-best')||0),lives=3,level=1,x=300,items=[],parts=[],running=false,last=0,spawn=0,frame=0,slow=0,shield=0,keys={},sound=true,audio=null;
-$('best').textContent=$('record').textContent=best;
-function beep(f=500,d=.09){if(!sound)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();let o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.value=.035;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+d)}catch(e){}}
-function stats(){$('score').textContent=score;$('best').textContent=best;$('record').textContent=best;$('level').textContent=level;$('lives').textContent='❤️'.repeat(lives)+'🖤'.repeat(3-lives);$('power').textContent=shield>0?'🛡️ Shield':slow>0?'🐌 Slow time':'None'}
-function bg(){let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#64bce8');g.addColorStop(1,'#d5f0dc');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.fillStyle='#ffffffbb';for(let i=0;i<5;i++){let a=(i*139+40)%600,b=65+i%3*37;ctx.beginPath();ctx.arc(a,b,19,0,7);ctx.arc(a+22,b-8,24,0,7);ctx.arc(a+45,b,17,0,7);ctx.fill()}ctx.fillStyle='#91c56b';ctx.fillRect(0,455,600,35)}
-function drawItem(o){ctx.save();ctx.translate(o.x,o.y);ctx.rotate(o.r);if(o.type==='star'||o.type==='heart'){ctx.font='32px sans-serif';ctx.textAlign='center';ctx.fillText(o.type==='star'?'⭐':'💚',0,10)}else if(o.type==='bomb'){ctx.fillStyle='#29232c';ctx.beginPath();ctx.arc(0,0,17,0,7);ctx.fill();ctx.strokeStyle='#e6a34f';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(8,-13);ctx.lineTo(17,-23);ctx.stroke();ctx.fillStyle='#ffed72';ctx.fillText('✦',17,-18)}else{let gold=o.type==='gold';let g=ctx.createLinearGradient(0,-13,0,13);g.addColorStop(0,gold?'#fff3a0':'#efad69');g.addColorStop(.5,gold?'#e4a51e':'#a84822');g.addColorStop(1,'#632816');ctx.fillStyle=g;ctx.beginPath();ctx.roundRect(-29,-12,58,24,12);ctx.fill();ctx.fillStyle='#fff7d2aa';ctx.beginPath();ctx.ellipse(-9,-6,12,3,-.2,0,7);ctx.fill();ctx.fillStyle='#f5c18d';ctx.beginPath();ctx.arc(-26,0,3,0,7);ctx.arc(26,0,3,0,7);ctx.fill();if(gold){ctx.fillStyle='#fff';ctx.font='13px sans-serif';ctx.fillText('✦',0,5)}}ctx.restore()}
-function draw(){bg();items.forEach(drawItem);parts.forEach(p=>{ctx.globalAlpha=p.life/28;ctx.fillStyle=p.col;ctx.beginPath();ctx.arc(p.x,p.y,4,0,7);ctx.fill();ctx.globalAlpha=1});ctx.save();ctx.translate(x,420);let g=ctx.createLinearGradient(-60,-40,60,40);g.addColorStop(0,'#ffd9bb');g.addColorStop(1,'#ce896d');ctx.fillStyle=g;ctx.shadowColor='#54352b77';ctx.shadowBlur=12;ctx.beginPath();ctx.ellipse(0,0,72,47,0,0,7);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#4b202b';ctx.beginPath();ctx.ellipse(0,8,52,28,0,0,7);ctx.fill();ctx.fillStyle='#e75e7a';ctx.beginPath();ctx.ellipse(0,24,34,10,0,0,Math.PI);ctx.fill();ctx.fillStyle='white';ctx.beginPath();ctx.ellipse(-29,-34,10,12,0,0,7);ctx.ellipse(29,-34,10,12,0,0,7);ctx.fill();ctx.fillStyle='#25212a';ctx.beginPath();ctx.arc(-28,-33,4,0,7);ctx.arc(30,-33,4,0,7);ctx.fill();if(shield>0){ctx.strokeStyle='#5ce6ff';ctx.lineWidth=4;ctx.beginPath();ctx.ellipse(0,0,84,58,0,0,7);ctx.stroke()}ctx.restore()}
-function burst(a,b,col){for(let i=0;i<10;i++)parts.push({x:a,y:b,vx:(Math.random()-.5)*7,vy:(Math.random()-.5)*7,life:28,col})}
-function finish(){running=false;best=Math.max(best,score);localStorage.setItem('sf-best',best);stats();$('overlay').classList.remove('hidden');$('overlay').innerHTML='<div style="font-size:60px">💀🌭</div><h1>MOUTH OVER!</h1><h2 style="color:#ffcf75">'+score+' POINTS</h2><p>Personal best: '+best+'</p><button id="again">PLAY AGAIN ↻</button>';$('again').onclick=start;$('hint').textContent='Game over. Fancy another round?'}
-function start(){score=0;lives=3;level=1;x=300;items=[];parts=[];spawn=0;slow=0;shield=0;keys={};stats();running=true;$('overlay').classList.add('hidden');$('hint').textContent='Catch sausages. Avoid bombs!';last=performance.now();beep(650);requestAnimationFrame(loop)}
-function loop(t){if(!running)return;let dt=Math.min((t-last)/16.67||1,2);last=t;frame+=dt;if(slow>0)slow-=dt;if(shield>0)shield-=dt;if(keys.left)x-=7*dt;if(keys.right)x+=7*dt;x=Math.max(75,Math.min(525,x));spawn+=dt;if(spawn>Math.max(20,65-level*5)){let r=Math.random(),type=r<.09?'bomb':r<.17?'star':r<.23?'heart':r<.34?'gold':'classic';items.push({x:25+Math.random()*550,y:-25,v:(2.5+Math.random()*1.6+level*.3)*(slow>0?.5:1),r:(Math.random()-.5)*.4,type});spawn=0}
-items=items.filter(o=>{o.y+=o.v*dt;o.x+=Math.sin(o.y/35+frame/25)*.3;if(o.y>370&&o.y<465&&Math.abs(o.x-x)<78){if(o.type==='bomb'){if(shield<=0){lives--;beep(120)}else score+=5}else if(o.type==='star'){score+=50;slow=130;beep(900);burst(o.x,o.y,'#ffe36a')}else if(o.type==='heart'){lives=Math.min(3,lives+1);score+=15;beep(700)}else{score+=o.type==='gold'?30:10;beep(550);burst(o.x,o.y,'#ffbd68')}level=1+Math.floor(score/100);best=Math.max(best,score);stats();return false}if(o.y>470){if(!['bomb','star','heart'].includes(o.type)&&shield<=0)lives--;stats();return false}return true});
-parts=parts.filter(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;return p.life>0});if(lives<=0){finish();return}draw();requestAnimationFrame(loop)}
-function pointer(e){if(!running)return;let r=c.getBoundingClientRect();x=Math.max(75,Math.min(525,(e.clientX-r.left)*W/r.width))}
-c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);pointer(e)});c.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')pointer(e)});
-function hold(id,k){let b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(v=>b.addEventListener(v,()=>keys[k]=false))}
-hold('left','left');hold('right','right');window.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')keys.left=true;if(e.key==='ArrowRight')keys.right=true});window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft')keys.left=false;if(e.key==='ArrowRight')keys.right=false});
-$('start').onclick=start;$('restart').onclick=start;$('sound').onclick=()=>{sound=!sound;$('sound').textContent=sound?'🔊 SOUND':'🔇 MUTED'};
-let deferred;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('install').classList.remove('hidden')});$('install').onclick=async()=>{if(deferred){deferred.prompt();await deferred.userChoice;deferred=null;$('install').classList.add('hidden')}};
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));
-stats();draw();
-})();
-</script></body></html>
+
+const SF_URL = 'https://tydspqkfxzwowcurwynz.supabase.co';
+const SF_KEY = 'sb_publishable_sYLvS2uXg-wvDswUi11zEg_atzpdLsW';
+
+const sfHeaders = {
+  apikey: SF_KEY,
+  'Content-Type': 'application/json'
+};
+
+let sfId = localStorage.getItem('sf-player-id');
+
+if (!sfId) {
+  sfId = crypto.randomUUID();
+  localStorage.setItem('sf-player-id', sfId);
+}
+
+let sfName = localStorage.getItem('sf-player-name');
+
+if (!sfName) {
+  sfName = 'Sausage' + Math.floor(100000 + Math.random() * 900000);
+  localStorage.setItem('sf-player-name', sfName);
+}
+
+async function ensurePlayer() {
+  const response = await fetch(SF_URL + '/rest/v1/players', {
+    method: 'POST',
+    headers: {...sfHeaders, 'Prefer': 'return=minimal'},
+    body: JSON.stringify({
+      player_key: sfId,
+      username: sfName,
+      highest_score: best,
+      games_played: 0
+    })
+  });
+
+  if (!response.ok && response.status !== 409) {
+    throw new Error('Player registration failed');
+  }
+}
+
+async function loadLeaderboard() {
+  const box = $('leaderboard');
+
+  try {
+    const response = await fetch(
+      SF_URL + '/rest/v1/players?select=username,highest_score&order=highest_score.desc&limit=100',
+      {headers: sfHeaders}
+    );
+
+    if (!response.ok) throw new Error('Leaderboard failed');
+
+    const players = await response.json();
+    box.textContent = '';
+
+    players.forEach((player, index) => {
+      const line = document.createElement('div');
+      line.textContent =
+        (index + 1) + '. ' +
+        player.username + ' — ' +
+        player.highest_score;
+      box.appendChild(line);
+    });
+
+    $('myname').textContent = 'Your name: ' + sfName;
+
+  } catch (error) {
+    box.textContent = 'Leaderboard temporarily unavailable';
+  }
+}
+
+async function saveScore() {
+  try {
+    await ensurePlayer();
+
+    const games =
+      Number(localStorage.getItem('sf-games') || 0) + 1;
+
+    localStorage.setItem('sf-games', games);
+
+    const response = await fetch(
+      SF_URL + '/rest/v1/players?player_key=eq.' +
+      encodeURIComponent(sfId),
+      {
+        method: 'PATCH',
+        headers: {...sfHeaders, 'Prefer': 'return=minimal'},
+        body: JSON.stringify({
+          highest_score: best,
+          games_played: games
+        })
+      }
+    );
+
+    if (!response.ok) throw new Error('Score save failed');
+
+    await loadLeaderboard();
+
+  } catch (error) {
+    console.log('Score saving error:', error);
+  }
+}
+
+$('refreshboard').onclick = loadLeaderboard;
+
+ensurePlayer()
+  .then(loadLeaderboard)
+  .catch(error => console.log('Player setup:', error));
