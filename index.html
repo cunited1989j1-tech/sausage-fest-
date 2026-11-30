@@ -54,4 +54,56 @@ let deferred;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault(
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));
 stats();draw();
 })();
-</script></body></html>
+const SF_URL = 'https://tydspqkfxzwowcurwynz.supabase.co';
+const SF_KEY = 'sb_publishable_sYLvS2uXg-wvDswUi11zEg_atzpdLsW';
+
+const sfHeaders = {
+  apikey: SF_KEY,
+  'Content-Type': 'application/json'
+};
+
+let sfId = localStorage.getItem('sf-player-id');
+if (!sfId) {
+  sfId = crypto.randomUUID();
+  localStorage.setItem('sf-player-id', sfId);
+}
+
+let sfName = localStorage.getItem('sf-player-name');
+if (!sfName) {
+  sfName = 'Sausage' + Math.floor(100000 + Math.random() * 900000);
+  localStorage.setItem('sf-player-name', sfName);
+}
+
+async function loadLeaderboard() {
+  const box = document.getElementById('leaderboard');
+  if (!box) return;
+
+  try {
+    const response = await fetch(
+      SF_URL + '/rest/v1/players?select=username,highest_score&order=highest_score.desc&limit=100',
+      {headers: sfHeaders}
+    );
+    if (!response.ok) throw new Error('Loading failed');
+
+    const players = await response.json();
+    box.textContent = '';
+
+    players.forEach((player, index) => {
+      const line = document.createElement('div');
+      line.textContent = (index + 1) + '. ' +
+        player.username + ' — ' + player.highest_score;
+      box.appendChild(line);
+    });
+
+    document.getElementById('myname').textContent =
+      'Your name: ' + sfName;
+  } catch (error) {
+    box.textContent = 'Leaderboard temporarily unavailable';
+  }
+}
+
+document.getElementById('refreshboard')?.addEventListener(
+  'click', loadLeaderboard
+);
+
+loadLeaderboard();</script></body></html>
